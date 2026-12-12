@@ -6,7 +6,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import ai.antigem.data.agent.AgentChatBackend
-import ai.antigem.data.agent.ChatMessage
+import ai.antigem.domain.model.ChatMessage
 import ai.antigem.data.audio.SpeechTranscriber
 import ai.antigem.domain.model.MessageRole
 import kotlinx.coroutines.CoroutineScope
