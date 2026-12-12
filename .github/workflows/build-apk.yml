@@ -24,6 +24,11 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: 'agy_ide_bridge/go.mod'
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
