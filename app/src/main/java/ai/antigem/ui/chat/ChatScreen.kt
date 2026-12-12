@@ -727,12 +727,16 @@ fun ChatScreen(
     var cloudPreviewInApp by remember { mutableStateOf<Pair<String, Int>?>(null) }
     var showCloudRunCommand by remember { mutableStateOf(false) }
 
-    // Antigravity voice call (a live spoken call with the agent about the chat on screen)
+    // Voice call: for a Claude chat run the free local call (dictation + system TTS, your own key, no agy quota);
+    // otherwise the Antigravity hub call
+    val isClaudeChat = viewModel.activeAgent.value == ai.antigem.domain.model.AgentKind.CLAUDE
     val voiceCall by ai.antigem.data.voice.AgyVoiceCall.state.collectAsState()
+    val claudeVoiceCall by ai.antigem.data.voice.ClaudeVoiceCall.state.collectAsState()
     val agyPickedModel by viewModel.agyBackend.selectedModelId.collectAsState()
     val beginVoiceCall: () -> Unit = {
         val title = currentConv?.title?.takeIf { it.isNotBlank() && it != "New Chat" } ?: L.chat.screen.voiceChat
-        ai.antigem.data.voice.AgyVoiceCall.start(context, title) { viewModel.agyBackend.prepareVoiceCall() }
+        if (isClaudeChat) ai.antigem.data.voice.ClaudeVoiceCall.start(context, title, viewModel.claudeBackend, viewModel.claudeVoice, lifecycleOwner)
+        else ai.antigem.data.voice.AgyVoiceCall.start(context, title) { viewModel.agyBackend.prepareVoiceCall() }
     }
     val voiceCallPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) beginVoiceCall()
@@ -751,6 +755,7 @@ fun ChatScreen(
     val onStartVoiceCall: () -> Unit = {
         ai.antigem.data.voice.AgyVoicePreferences.init(context)
         when {
+            isClaudeChat -> callWithMicPermission()  // Claude voice call: no agy server needed, just mic
             voiceCall.active -> ai.antigem.data.voice.AgyVoiceCall.setMinimized(false)
             !systemConnectionState.canSend -> ai.antigem.ui.components.AppToastHelper.showToast(
                 L.chat.screen.startTheServerToCallAntigravity, ai.antigem.ui.components.ChatToastType.ERROR
@@ -4853,9 +4858,60 @@ fun ChatScreen(
             modifier = Modifier.align(Alignment.BottomCenter).zIndex(9999f)
         )
     }
+    // Claude voice call: minimal card (the agy call UI is agy-hub only; this call needs no hub)
+    if (isClaudeChat && claudeVoiceCall.active) {
+        ClaudeVoiceCallCard(
+            state = claudeVoiceCall,
+            onEnd = { ai.antigem.data.voice.ClaudeVoiceCall.end() },
+            modifier = Modifier.align(Alignment.BottomCenter).zIndex(9999f)
+        )
+    }
     } // End of Box
     } // End of CompositionLocalProvider
 } // End of fun ChatScreen
+
+/** A compact floating card for a free Claude voice call: live lines, agent/user speaking, end button. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun ClaudeVoiceCallCard(
+    state: ai.antigem.data.voice.ClaudeVoiceCall.State,
+    onEnd: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val lines = remember(state.lines) { state.lines.takeLast(4) }
+    Card(
+        modifier = modifier
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest)
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Text(state.title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = when {
+                    state.phase == ai.antigem.data.voice.ClaudeVoiceCall.Phase.FAILED -> "Error: ${state.statusText}"
+                    state.agentSpeaking -> "Claude is speaking…"
+                    state.userSpeaking -> "Listening…"
+                    else -> "Say something to Claude"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (lines.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 2) }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (state.phase != ai.antigem.data.voice.ClaudeVoiceCall.Phase.FAILED) {
+                    AssistChip(onClick = onEnd, label = { Text("End call") })
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun ChatToastBanner(
