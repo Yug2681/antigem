@@ -139,7 +139,7 @@ object ClaudeVoiceCall {
             if (status != TextToSpeech.SUCCESS) {
                 fail("System TTS unavailable (status=$status)")
             } else {
-                tts?.setOnUtteranceProgressListener(object : TextToSpeech.OnUtteranceProgressListener {
+                tts?.setOnUtteranceProgressListener(object! : TextToSpeech.OnUtteranceProgressListener {
                     override fun onStart(utteranceId: String?) {}
                     override fun onDone(utteranceId: String?) {
                         _state.update { it.copy(agentSpeaking = false) }
