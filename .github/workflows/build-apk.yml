@@ -13,10 +13,7 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
         with:
-          submodules: false
-
-      - name: Fetch Termux build submodules
-        run: git submodule update --init --depth 1 termux-am termux-terminal-emulator
+          submodules: recursive
 
       - name: Set up Java 21
         uses: actions/setup-java@v4
@@ -32,13 +29,13 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build Debug APK
+      - name: Build Debug APK via build script
         run: |
-          chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon
+          chmod +x gradlew scripts/build_all_apks.sh scripts/netcap_release/netcap_release.sh
+          ./scripts/build_all_apks.sh
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
           name: AntiGem-debug-claude-voice
-          path: app/build/outputs/apk/debug/*.apk
+          path: output/*.apk
