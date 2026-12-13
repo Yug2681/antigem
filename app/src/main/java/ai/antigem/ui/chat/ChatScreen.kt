@@ -3803,7 +3803,7 @@ fun ChatScreen(
                     queuedMessages = queuedMessages,
                     onSendQueuedNow = { viewModel.sendQueuedNow(it) },
                     onDeleteQueued = { viewModel.deleteQueued(it) },
-                    onStartVoiceCall = if (isAgyChat) onStartVoiceCall else null,
+                    onStartVoiceCall = if (isAgyChat || isClaudeChat) onStartVoiceCall else null,
                     voiceCallActive = voiceCall.active,
                     expanded = inputExpanded,
                     onExpandedChange = { inputExpanded = it },
