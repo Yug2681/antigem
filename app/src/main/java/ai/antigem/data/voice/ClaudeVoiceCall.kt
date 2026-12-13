@@ -2,6 +2,7 @@ package ai.antigem.data.voice
 
 import android.content.Context
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
@@ -139,7 +140,7 @@ object ClaudeVoiceCall {
             if (status != TextToSpeech.SUCCESS) {
                 fail("System TTS unavailable (status=$status)")
             } else {
-                tts?.setOnUtteranceProgressListener(object! : TextToSpeech.OnUtteranceProgressListener {
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {}
                     override fun onDone(utteranceId: String?) {
                         _state.update { it.copy(agentSpeaking = false) }

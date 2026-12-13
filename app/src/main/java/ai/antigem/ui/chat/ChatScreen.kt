@@ -437,7 +437,7 @@ fun ChatScreen(
         }
     }
     val newChatAgent by viewModel.newChatAgent.collectAsState()
-    val isActiveClaudeAgent = currentConv?.agent == ai.antigem.domain.model.AgentKind.CLAUDE
+    val isClaudeChat = currentConv?.agent == ai.antigem.domain.model.AgentKind.CLAUDE
     val isOpenCodeChat = currentConv?.agent == ai.antigem.domain.model.AgentKind.OPENCODE
     val isCodexChat = currentConv?.agent == ai.antigem.domain.model.AgentKind.CODEX
     /** An on-device chat (the app runs the model itself: no server, tools or app context). */
@@ -445,7 +445,7 @@ fun ChatScreen(
     /** A DeepSeek Harness chat (inside the content lambdas use ai.antigem.ui.dsh.isDshChatOnScreen(): capture limit). */
     val isDshChat = currentConv?.agent == ai.antigem.domain.model.AgentKind.DSH
     /** The chat on screen is Antigravity's (its hub, bridge banners and sign-in apply). */
-    val isAgyChat = !isActiveClaudeAgent && !isOpenCodeChat && !isCodexChat && !isLocalChat && !isDshChat
+    val isAgyChat = !isClaudeChat && !isOpenCodeChat && !isCodexChat && !isLocalChat && !isDshChat
     val openCodeBackend = viewModel.openCodeBackend
     val openCodePending by openCodeBackend.pendingPermissions.collectAsState()
     val openCodeState by openCodeBackend.state.collectAsState()
@@ -729,13 +729,12 @@ fun ChatScreen(
 
     // Voice call: for a Claude chat run the free local call (dictation + system TTS, your own key, no agy quota);
     // otherwise the Antigravity hub call
-    val isActiveClaudeAgent = viewModel.activeAgent.value == ai.antigem.domain.model.AgentKind.CLAUDE
     val voiceCall by ai.antigem.data.voice.AgyVoiceCall.state.collectAsState()
     val claudeVoiceCall by ai.antigem.data.voice.ClaudeVoiceCall.state.collectAsState()
     val agyPickedModel by viewModel.agyBackend.selectedModelId.collectAsState()
     val beginVoiceCall: () -> Unit = {
         val title = currentConv?.title?.takeIf { it.isNotBlank() && it != "New Chat" } ?: L.chat.screen.voiceChat
-        if (isActiveClaudeAgent) ai.antigem.data.voice.ClaudeVoiceCall.start(context, title, viewModel.claudeBackend, viewModel.claudeVoice, lifecycleOwner)
+        if (isClaudeChat) ai.antigem.data.voice.ClaudeVoiceCall.start(context, title, viewModel.claudeBackend, viewModel.claudeVoice, lifecycleOwner)
         else ai.antigem.data.voice.AgyVoiceCall.start(context, title) { viewModel.agyBackend.prepareVoiceCall() }
     }
     val voiceCallPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -755,7 +754,7 @@ fun ChatScreen(
     val onStartVoiceCall: () -> Unit = {
         ai.antigem.data.voice.AgyVoicePreferences.init(context)
         when {
-            isActiveClaudeAgent -> callWithMicPermission()  // Claude voice call: no agy server needed, just mic
+            isClaudeChat -> callWithMicPermission()  // Claude voice call: no agy server needed, just mic
             voiceCall.active -> ai.antigem.data.voice.AgyVoiceCall.setMinimized(false)
             !systemConnectionState.canSend -> ai.antigem.ui.components.AppToastHelper.showToast(
                 L.chat.screen.startTheServerToCallAntigravity, ai.antigem.ui.components.ChatToastType.ERROR
@@ -866,7 +865,7 @@ fun ChatScreen(
     // sign-out, show the sign-in (as after a fresh start) instead of only the error; custom-provider chats need no login
     val claudeNeedsLogin by claudeBackend.needsLogin.collectAsState()
     LaunchedEffect(claudeNeedsLogin, claudeChatState) {
-        if (claudeNeedsLogin && isActiveClaudeAgent && claudeChatState == ai.antigem.data.agent.claude.ClaudeStatus.SIGNED_OUT) showClaudeLogin = true
+        if (claudeNeedsLogin && isClaudeChat && claudeChatState == ai.antigem.data.agent.claude.ClaudeStatus.SIGNED_OUT) showClaudeLogin = true
     }
     val openClaudeSetup = {
         claudeSettingsPage = ai.antigem.ui.claude.ClaudeSettingsPage.ACCOUNT
@@ -1222,12 +1221,12 @@ fun ChatScreen(
     val openCodeSlashCommands by openCodeBackend.slashCommands.collectAsState()
     // each agent's own list (what it really loads: the user's, the plugins' and the project's skills, its commands)
     val dshSlashCommands by viewModel.dshBackend.slashCommands.collectAsState()
-    val effectiveSlashCommands = if (isActiveClaudeAgent) claudeSlashCommands else if (isCodexChat) codexSlashCommands else if (isOpenCodeChat) openCodeSlashCommands else if (isLocalChat) emptyList() else if (isDshChat) dshSlashCommands else allSlashCommands
+    val effectiveSlashCommands = if (isClaudeChat) claudeSlashCommands else if (isCodexChat) codexSlashCommands else if (isOpenCodeChat) openCodeSlashCommands else if (isLocalChat) emptyList() else if (isDshChat) dshSlashCommands else allSlashCommands
 
     // the "/" menu follows the open chat's project
     LaunchedEffect(currentConv?.id, currentConv?.workspaceUri, currentConv?.agent) {
         when {
-            isActiveClaudeAgent -> claudeBackend.refreshInfoForChat()
+            isClaudeChat -> claudeBackend.refreshInfoForChat()
             isCodexChat -> codexBackend.refreshSkills(force = false)
             isOpenCodeChat -> openCodeBackend.refreshSlashCommands()
             isLocalChat || isDshChat -> {}
@@ -1250,9 +1249,9 @@ fun ChatScreen(
     // Granular block-level feed item expansion from pre-warmed background cache (0ms UI thread work)
     // model ids → display names for the "Switched to …" dividers (Claude: resolved ids; Antigravity: enum names)
     val claudeModelInfos by claudeBackend.modelInfos.collectAsState()
-    val modelNameOf: (String) -> String = remember(isActiveClaudeAgent, claudeModelInfos, availableModels) {
+    val modelNameOf: (String) -> String = remember(isClaudeChat, claudeModelInfos, availableModels) {
         { id ->
-            if (isActiveClaudeAgent) {
+            if (isClaudeChat) {
                 (claudeModelInfos.firstOrNull { it.resolvedModel == id && it.value != "default" } ?: claudeModelInfos.firstOrNull { it.value == id })
                     ?.displayName?.takeIf { it.isNotBlank() } ?: id.removePrefix("claude-")
             } else {
@@ -1657,12 +1656,12 @@ fun ChatScreen(
 
     // The Claude Code-style working row: under the reply for as long as the agent works, but not while it waits for
     // the user (an approval or a question)
-    val waitingForUser = (isActiveClaudeAgent && claudePending.isNotEmpty()) || (isOpenCodeChat && openCodePending.isNotEmpty()) || (isCodexChat && codexPending.isNotEmpty()) ||
+    val waitingForUser = (isClaudeChat && claudePending.isNotEmpty()) || (isOpenCodeChat && openCodePending.isNotEmpty()) || (isCodexChat && codexPending.isNotEmpty()) ||
         (isDshChat && dshPending.isNotEmpty()) ||
         lastToolCalls.any { it.status == "PENDING_APPROVAL" || it.status == "AWAITING_CHOICE" }
     val showWorkingRow = (isRunningOrStreaming || holdingTail) && !waitingForUser && !footerShown
 
-    val currentModel = if (isActiveClaudeAgent) {
+    val currentModel = if (isClaudeChat) {
         claudeModelList.find { it.id == selectedModelId } ?: AiModel(
             id = selectedModelId.ifBlank { "default" },
             displayName = when {
@@ -2785,7 +2784,7 @@ fun ChatScreen(
                                     )
                                 }
 
-                                if (isActiveClaudeAgent && claudeChatState != ai.antigem.data.agent.claude.ClaudeStatus.READY) {
+                                if (isClaudeChat && claudeChatState != ai.antigem.data.agent.claude.ClaudeStatus.READY) {
                                     ai.antigem.ui.claude.ClaudeStatusPrompt(
                                         state = claudeChatState,
                                         error = claudeStatusError,
@@ -2861,7 +2860,7 @@ fun ChatScreen(
                                         secondaryLabel = L.common.serverLogs,
                                         onSecondary = { showLocalServerOutputDialog = true }
                                     )
-                                } else when (if (isActiveClaudeAgent || isOpenCodeChat || isCodexChat || ai.antigem.ui.local.isLocalChatOnScreen() || ai.antigem.ui.dsh.isDshChatOnScreen()) null else systemConnectionState.status) {
+                                } else when (if (isClaudeChat || isOpenCodeChat || isCodexChat || ai.antigem.ui.local.isLocalChatOnScreen() || ai.antigem.ui.dsh.isDshChatOnScreen()) null else systemConnectionState.status) {
                                     ai.antigem.data.remote.SystemStatus.CHECKING_AUTH -> {
                                         ai.antigem.ui.components.NewChatCheckingAuthPromptCard()
                                     }
@@ -3158,10 +3157,10 @@ fun ChatScreen(
                                     if (showWorkingRow) {
                                         item(key = "working_spinner", contentType = "working_spinner") {
                                             ai.antigem.ui.components.AgentWorkingSpinner(
-                                                color = if (isActiveClaudeAgent) ai.antigem.ui.components.ClaudeAccent else if (isOpenCodeChat) ai.antigem.ui.components.OpenCodeAccent else if (isCodexChat) ai.antigem.ui.components.CodexAccent else if (ai.antigem.ui.local.isLocalChatOnScreen()) ai.antigem.ui.components.LocalAccent else if (ai.antigem.ui.dsh.isDshChatOnScreen()) ai.antigem.ui.components.DshAccent else ai.antigem.ui.components.AgyAccent,
-                                                compacting = (isActiveClaudeAgent && claudeCompacting) || (isAgyChat && agyCompacting),
+                                                color = if (isClaudeChat) ai.antigem.ui.components.ClaudeAccent else if (isOpenCodeChat) ai.antigem.ui.components.OpenCodeAccent else if (isCodexChat) ai.antigem.ui.components.CodexAccent else if (ai.antigem.ui.local.isLocalChatOnScreen()) ai.antigem.ui.components.LocalAccent else if (ai.antigem.ui.dsh.isDshChatOnScreen()) ai.antigem.ui.components.DshAccent else ai.antigem.ui.components.AgyAccent,
+                                                compacting = (isClaudeChat && claudeCompacting) || (isAgyChat && agyCompacting),
                                                 // "Clauding" only in Claude chats
-                                                claude = isActiveClaudeAgent,
+                                                claude = isClaudeChat,
                                                 // leaves in the frame the reply's footer arrives, which fades in in its place
                                                 modifier = Modifier.animateItem(fadeInSpec = tween(180), placementSpec = null, fadeOutSpec = null)
                                             )
@@ -3212,7 +3211,7 @@ fun ChatScreen(
                         if (now - lastSlashRefresh < 10_000) return@LaunchedEffect
                         lastSlashRefresh = now
                         when {
-                            isActiveClaudeAgent -> viewModel.claudeBackend.refreshInfoForChat()
+                            isClaudeChat -> viewModel.claudeBackend.refreshInfoForChat()
                             isCodexChat -> viewModel.codexBackend.refreshSkills()
                             isOpenCodeChat -> viewModel.openCodeBackend.refreshSlashCommands()
                             ai.antigem.ui.dsh.dshChatOnScreenNow() -> viewModel.dshBackend.refreshSkills()
@@ -3239,7 +3238,7 @@ fun ChatScreen(
                     // a Claude command that needs no argument runs on tap (when nothing else is typed and no turn runs);
                     // Antigravity's /compact too (its other commands list no arguments, yet most take a task)
                     val slashRunsOnTap: (ai.antigem.data.remote.SlashCommandItem) -> Boolean = { item ->
-                        (isActiveClaudeAgent || ((isCodexChat || ai.antigem.ui.dsh.dshChatOnScreenNow()) && item.type == "command") ||
+                        (isClaudeChat || ((isCodexChat || ai.antigem.ui.dsh.dshChatOnScreenNow()) && item.type == "command") ||
                             (isAgyChat && item.type == "command" && item.name.equals(ai.antigem.data.remote.SlashCommandsCache.COMPACT, ignoreCase = true))) &&
                             item.type != "app" && item.type != "plugin" && item.type != "custom" && item.argumentHint.isBlank() &&
                             (slash == null || slash.nothingBefore) && !isActivelyRunning && attachments.isEmpty()
@@ -3258,7 +3257,7 @@ fun ChatScreen(
                             runsOnTap = slashRunsOnTap,
                             onPick = { item ->
                                 val before = inputState.text.substring(0, slashIndex)
-                                val appCmd = if (isActiveClaudeAgent && item.type == "app") viewModel.claudeBackend.appCommand(item.command) else null
+                                val appCmd = if (isClaudeChat && item.type == "app") viewModel.claudeBackend.appCommand(item.command) else null
                                 val codexCmd = if (isCodexChat && item.type == "app") viewModel.codexBackend.appCommand(item.command) else null
                                 val agyContext = isAgyChat && item.type == "app" && item.name == ai.antigem.data.remote.SlashCommandsCache.APP_CONTEXT
                                 when {
@@ -3514,14 +3513,14 @@ fun ChatScreen(
                 // Agent prompts docked above the input (both agents): permission requests, then questions
                 val dshPendingNow = viewModel.dshBackend.pendingApprovals.collectAsState().value
                 val dshOnScreen = ai.antigem.ui.dsh.isDshChatOnScreen()
-                val approvalItems = remember(pendingApprovals, claudePending, openCodePending, codexPending, isActiveClaudeAgent, isOpenCodeChat, isCodexChat, dshPendingNow, dshOnScreen) {
+                val approvalItems = remember(pendingApprovals, claudePending, openCodePending, codexPending, isClaudeChat, isOpenCodeChat, isCodexChat, dshPendingNow, dshOnScreen) {
                     if (dshOnScreen) {
                         ai.antigem.ui.dsh.dshApprovalItems(dshPendingNow, viewModel.dshBackend, messages)
                     } else if (isCodexChat) {
                         ai.antigem.ui.codex.codexApprovalItems(codexPending, viewModel.codexBackend, messages)
                     } else if (isOpenCodeChat) {
                         ai.antigem.ui.opencode.openCodeApprovalItems(openCodePending, viewModel.openCodeBackend)
-                    } else if (isActiveClaudeAgent) {
+                    } else if (isClaudeChat) {
                         ai.antigem.ui.claude.claudeApprovalItems(claudePending, viewModel.claudeBackend)
                     } else {
                         ai.antigem.ui.agents.agyApprovalItems(
@@ -3547,7 +3546,7 @@ fun ChatScreen(
                             { codexPending.forEach { viewModel.codexBackend.approve(it.key) } }
                         } else if (isOpenCodeChat) {
                             { openCodePending.forEach { viewModel.openCodeBackend.replyPermission(it.id, "once") } }
-                        } else if (isActiveClaudeAgent) {
+                        } else if (isClaudeChat) {
                             { claudePending.filter { it.toolName != "ExitPlanMode" }.forEach { viewModel.claudeBackend.approveToolAlways(it.toolUseId, -1) } }
                         } else {
                             { viewModel.approveAllPendingTools(pendingApprovals) }
@@ -3558,7 +3557,7 @@ fun ChatScreen(
                             { codexPending.forEach { viewModel.codexBackend.deny(it.key) } }
                         } else if (isOpenCodeChat) {
                             { openCodePending.forEach { viewModel.openCodeBackend.replyPermission(it.id, "reject") } }
-                        } else if (isActiveClaudeAgent) {
+                        } else if (isClaudeChat) {
                             { claudePending.forEach { viewModel.claudeBackend.rejectToolById(it.toolUseId, null) } }
                         } else {
                             { viewModel.rejectAllPendingTools(pendingApprovals) }
@@ -3566,7 +3565,7 @@ fun ChatScreen(
                     )
                 }
 
-                val pendingQuestion = remember(messages, isActiveClaudeAgent, isOpenCodeChat, isCodexChat) {
+                val pendingQuestion = remember(messages, isClaudeChat, isOpenCodeChat, isCodexChat) {
                     ai.antigem.ui.agents.findPendingQuestion(
                         currentConv?.agent ?: ai.antigem.domain.model.AgentKind.AGY,
                         messages
@@ -3576,7 +3575,7 @@ fun ChatScreen(
                     ChatTalkBackAnnouncer(
                         chatKey = currentConv?.id,
                         running = isActivelyRunning,
-                        compacting = (isActiveClaudeAgent && claudeCompacting) || (isAgyChat && agyCompacting),
+                        compacting = (isClaudeChat && claudeCompacting) || (isAgyChat && agyCompacting),
                         needsApproval = approvalItems.isNotEmpty(),
                         hasQuestion = pendingQuestion != null,
                         error = conversationError
@@ -3600,7 +3599,7 @@ fun ChatScreen(
                 // the agents' strips make room while the text box is expanded
                 if (!inputExpanded) {
                     // Claude Code chat: status notice (the empty chat shows the full prompt instead) and chat controls
-                    if (isActiveClaudeAgent) {
+                    if (isClaudeChat) {
                         androidx.compose.animation.AnimatedVisibility(
                             visible = claudeStartup != null,
                             enter = expandVertically() + fadeIn(),
@@ -3695,8 +3694,8 @@ fun ChatScreen(
                     isOnline = if (ai.antigem.ui.local.isLocalChatOnScreen()) ai.antigem.ui.local.localStateOnScreen() == ai.antigem.data.agent.local.LocalState.READY
                         else if (ai.antigem.ui.dsh.isDshChatOnScreen()) !ai.antigem.ui.dsh.dshStateOnScreen().isBlocking
                         else if (isCodexChat) codexState != ai.antigem.data.agent.codex.CodexState.OFFLINE && codexState != ai.antigem.data.agent.codex.CodexState.NOT_INSTALLED && codexState != ai.antigem.data.agent.codex.CodexState.DISABLED && codexState != ai.antigem.data.agent.codex.CodexState.OUTDATED
-                        else if (isOpenCodeChat) !openCodeState.isBlocking else if (isActiveClaudeAgent) !claudeState.isBlocking else systemConnectionState.canSend,
-                    isAuth = if (ai.antigem.ui.local.isLocalChatOnScreen() || ai.antigem.ui.dsh.isDshChatOnScreen()) true else if (isCodexChat) codexState != ai.antigem.data.agent.codex.CodexState.SIGNED_OUT else if (isOpenCodeChat) true else if (isActiveClaudeAgent) claudeChatState != ai.antigem.data.agent.claude.ClaudeStatus.SIGNED_OUT && claudeChatState != ai.antigem.data.agent.claude.ClaudeStatus.SIGNING_IN else systemConnectionState.isAuth,
+                        else if (isOpenCodeChat) !openCodeState.isBlocking else if (isClaudeChat) !claudeState.isBlocking else systemConnectionState.canSend,
+                    isAuth = if (ai.antigem.ui.local.isLocalChatOnScreen() || ai.antigem.ui.dsh.isDshChatOnScreen()) true else if (isCodexChat) codexState != ai.antigem.data.agent.codex.CodexState.SIGNED_OUT else if (isOpenCodeChat) true else if (isClaudeChat) claudeChatState != ai.antigem.data.agent.claude.ClaudeStatus.SIGNED_OUT && claudeChatState != ai.antigem.data.agent.claude.ClaudeStatus.SIGNING_IN else systemConnectionState.isAuth,
                     offlineMessage = if (ai.antigem.ui.local.isLocalChatOnScreen()) L.chat.screen.downloadTheRuntimeAndAModel2
                     else if (ai.antigem.ui.dsh.isDshChatOnScreen()) when (ai.antigem.ui.dsh.dshStateOnScreen()) {
                         ai.antigem.data.agent.dsh.DshState.NOT_INSTALLED -> L.chat.screen.dshIsNotInstalledOnThe
@@ -3711,7 +3710,7 @@ fun ChatScreen(
                         ai.antigem.data.agent.opencode.OpenCodeState.NOT_INSTALLED -> L.chat.screen.opencodeIsNotInstalledOnThe
                         ai.antigem.data.agent.opencode.OpenCodeState.DISABLED, ai.antigem.data.agent.opencode.OpenCodeState.OUTDATED -> L.chat.screen.restartTheServerToUseOpencode
                         else -> L.chat.screen.theServerIsOfflineStartIt
-                    } else if (isActiveClaudeAgent) when (claudeState) {
+                    } else if (isClaudeChat) when (claudeState) {
                         ai.antigem.data.agent.claude.ClaudeStatus.NOT_INSTALLED -> L.chat.screen.claudeCodeIsNotInstalledSet
                         ai.antigem.data.agent.claude.ClaudeStatus.BRIDGE_OUTDATED -> L.chat.screen.restartTheLocalServerToUse
                         else -> L.chat.screen.theLocalServerIsOfflineStart
@@ -3745,7 +3744,7 @@ fun ChatScreen(
                             inputExpanded = false
                             return@ChatInputBar
                         }
-                        val appCmd = if (isActiveClaudeAgent && attachments.isEmpty()) viewModel.claudeBackend.appCommand(text) else null
+                        val appCmd = if (isClaudeChat && attachments.isEmpty()) viewModel.claudeBackend.appCommand(text) else null
                         val codexCmd = if (isCodexChat && attachments.isEmpty()) viewModel.codexBackend.appCommand(text) else null
                         if (codexCmd != null) {
                             handleCodexCommand(codexCmd)
@@ -3763,7 +3762,7 @@ fun ChatScreen(
                             inputExpanded = false
                             return@ChatInputBar
                         }
-                        val unreadable = if (isActiveClaudeAgent) attachments.filter { a ->
+                        val unreadable = if (isClaudeChat) attachments.filter { a ->
                             a.isAudio || a.mimeType?.startsWith("audio/") == true || a.mimeType?.startsWith("video/") == true
                         } else emptyList()
                         if (unreadable.isNotEmpty()) {
@@ -3792,9 +3791,9 @@ fun ChatScreen(
                     onAddAttachment = { viewModel.addAttachment(it) },
                     onAttachClick = { showAttachmentSelector = true },
                     isTranscribingAudio = isTranscribingAudio,
-                    speechManager = if (isActiveClaudeAgent) viewModel.claudeVoice else if (isCodexChat || isOpenCodeChat || ai.antigem.ui.local.isLocalChatOnScreen() || ai.antigem.ui.dsh.isDshChatOnScreen()) viewModel.codexVoice else viewModel.speechManager,
+                    speechManager = if (isClaudeChat) viewModel.claudeVoice else if (isCodexChat || isOpenCodeChat || ai.antigem.ui.local.isLocalChatOnScreen() || ai.antigem.ui.dsh.isDshChatOnScreen()) viewModel.codexVoice else viewModel.speechManager,
                     // Claude, Codex, dsh and the on-device chat cannot take audio: a voice note becomes text
-                    voiceNotesAsText = isActiveClaudeAgent || isCodexChat || ai.antigem.ui.local.isLocalChatOnScreen() || ai.antigem.ui.dsh.isDshChatOnScreen(),
+                    voiceNotesAsText = isClaudeChat || isCodexChat || ai.antigem.ui.local.isLocalChatOnScreen() || ai.antigem.ui.dsh.isDshChatOnScreen(),
                     // dictation everywhere (the phone or Claude turns speech into text); voice notes (audio the model
                     // hears) only for Antigravity: Claude, Codex, OpenCode and the on-device chat take no audio
                     voiceEnabled = true,
@@ -3877,8 +3876,8 @@ fun ChatScreen(
     )
 
     // Model Selector Bottom Sheet (Active Model at Top & Expandable Categories)
-    if (isActiveClaudeAgent) ai.antigem.ui.claude.ClaudeProviderSwitchDialog(viewModel.claudeBackend)
-    if (showModelSelector && isActiveClaudeAgent) {
+    if (isClaudeChat) ai.antigem.ui.claude.ClaudeProviderSwitchDialog(viewModel.claudeBackend)
+    if (showModelSelector && isClaudeChat) {
         ai.antigem.ui.claude.ClaudeModelSheet(viewModel.claudeBackend, viewModel.claudeAccount) { showModelSelector = false }
     } else if (showModelSelector && isCodexChat) {
         ai.antigem.ui.codex.CodexModelSheet(
@@ -4232,9 +4231,9 @@ fun ChatScreen(
                         text = when {
                             ai.antigem.ui.dsh.dshChatOnScreenNow() && action.type != MessageActionType.EDIT ->
                                 L.chat.screen.theSameQuestionIsSentAgain
-                            (isActiveClaudeAgent || isOpenCodeChat || isCodexChat) && action.type == MessageActionType.EDIT ->
+                            (isClaudeChat || isOpenCodeChat || isCodexChat) && action.type == MessageActionType.EDIT ->
                                 L.chat.screen.thisChatGoesBackToRight
-                            isActiveClaudeAgent || isOpenCodeChat || isCodexChat ->
+                            isClaudeChat || isOpenCodeChat || isCodexChat ->
                                 L.chat.screen.thisChatGoesBackToRight2(if (isOpenCodeChat) "OpenCode" else if (isCodexChat) L.chat.screen.codex else L.chat.screen.claude)
                             action.type == MessageActionType.EDIT ->
                                 L.chat.screen.editingThisMessageWillDeleteThe
@@ -4271,7 +4270,7 @@ fun ChatScreen(
                 TextButton(
                     onClick = {
                         val target = action.message
-                        if ((isActiveClaudeAgent || isOpenCodeChat || isCodexChat) && action.type == MessageActionType.EDIT) {
+                        if ((isClaudeChat || isOpenCodeChat || isCodexChat) && action.type == MessageActionType.EDIT) {
                             viewModel.editClaudeMessage(target, restoreCode = false) { restoredText ->
                                 inputState.setTextAndPlaceCursorAtEnd(restoredText)
                             }
@@ -4288,7 +4287,7 @@ fun ChatScreen(
                 ) {
                     Text(
                         text = when {
-                            (isActiveClaudeAgent || isOpenCodeChat || isCodexChat) && action.type == MessageActionType.EDIT -> L.common.edit
+                            (isClaudeChat || isOpenCodeChat || isCodexChat) && action.type == MessageActionType.EDIT -> L.common.edit
                             action.type == MessageActionType.EDIT -> L.chat.screen.editDelete
                             else -> L.chat.screen.regenerate
                         },
@@ -4859,7 +4858,7 @@ fun ChatScreen(
         )
     }
     // Claude voice call: minimal card (the agy call UI is agy-hub only; this call needs no hub)
-    if (isActiveClaudeAgent && claudeVoiceCall.active) {
+    if (isClaudeChat && claudeVoiceCall.active) {
         ClaudeVoiceCallCard(
             state = claudeVoiceCall,
             onEnd = { ai.antigem.data.voice.ClaudeVoiceCall.end() },
