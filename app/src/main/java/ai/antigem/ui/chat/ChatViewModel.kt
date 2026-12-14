@@ -75,6 +75,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     val claudeConfig = ai.antigem.data.agent.claude.ClaudeConfigManager(viewModelScope, claudeClient)
     /** Dictation for Claude chats (Claude's speech-to-text through the bridge). */
     val claudeVoice = ai.antigem.data.agent.claude.ClaudeVoiceTranscriber(claudeClient) { claudePrefs.voiceLanguage.value }
+    /** Dictation for the Claude voice call: the phone's own recognizer (free, no CLI sign-in). */
+    val claudeCallVoice = ai.antigem.data.jarvis.AndroidSpeechTranscriber(application) { java.util.Locale.getDefault().toLanguageTag() }
 
     /** OpenCode: one `opencode serve` on the bridge for all its chats (any provider, OpenAI-compatible ones included). */
     val openCodePrefs = ai.antigem.data.agent.opencode.OpenCodePreferences(application)

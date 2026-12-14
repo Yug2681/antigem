@@ -22,12 +22,12 @@ import kotlinx.coroutines.launch
 import kotlin.concurrent.Volatile
 
 /**
- * A live voice call with a Claude chat: mic via the existing Claude STT dictation bridge (the CLI sign-in or
- * ANTHROPIC_API_KEY), replies spoken back with the system TextToSpeech service (free, no extra key), so a voice
- * call works with your own Claude key instead of the agy hub's quota.
+ * A live voice call with a Claude chat: mic via the phone's own speech recognizer (free, no sign-in or key),
+ * replies spoken back with the system TextToSpeech service, so a voice call works with your own Claude key
+ * instead of the agy hub's quota.
  *
  * Reuses:
- * - `SpeechTranscriber` (`ClaudeVoiceTranscriber`) for "your words"
+ * - `SpeechTranscriber` (`AndroidSpeechTranscriber`) for "your words"
  * - `AgentChatBackend.sendMessage` + `messages` stream for the agent's reply
  * - Android `TextToSpeech` for agent-speak-back (system service, no new key)
  *

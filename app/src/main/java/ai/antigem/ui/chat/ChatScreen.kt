@@ -734,7 +734,7 @@ fun ChatScreen(
     val agyPickedModel by viewModel.agyBackend.selectedModelId.collectAsState()
     val beginVoiceCall: () -> Unit = {
         val title = currentConv?.title?.takeIf { it.isNotBlank() && it != "New Chat" } ?: L.chat.screen.voiceChat
-        if (isClaudeChat) ai.antigem.data.voice.ClaudeVoiceCall.start(context, title, viewModel.claudeBackend, viewModel.claudeVoice, lifecycleOwner)
+        if (isClaudeChat) ai.antigem.data.voice.ClaudeVoiceCall.start(context, title, viewModel.claudeBackend, viewModel.claudeCallVoice, lifecycleOwner)
         else ai.antigem.data.voice.AgyVoiceCall.start(context, title) { viewModel.agyBackend.prepareVoiceCall() }
     }
     val voiceCallPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
